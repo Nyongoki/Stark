@@ -1,3 +1,6 @@
 from django.contrib import admin
 
-# Register your models here.
+from core.models import Account, Budget, Category, Transaction, Transfer
+
+
+admin.site.register([Account, Category, Transaction, Transfer, Budget])

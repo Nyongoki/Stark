@@ -9,6 +9,7 @@ db.sqlite3
 .env
 .env.*
 !.env.example
+config/local_settings.py
 
 # Frontend
 frontend/node_modules/
