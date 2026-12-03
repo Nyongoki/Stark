@@ -26,17 +26,17 @@ expense transactions.
 
 ### Foundation and shared components
 
-- [ ] Install and configure `django-cors-headers` to allow requests from the React development origin.
-- [ ] Replace the empty `App.jsx` with a working app shell, add client-side routing, update the page title, and establish responsive Bootstrap styling.
-- [ ] Build the API client to send JWT access tokens, refresh expired access tokens, report API validation errors, and blacklist the refresh token on logout.
-- [ ] Add authentication state and protected routes; redirect signed-out users to login and signed-in users to the dashboard.
+- [x] Install and configure `django-cors-headers` to allow requests from the React development origin.
+- [x] Replace the empty `App.jsx` with a working app shell, add client-side routing, update the page title, and establish responsive Bootstrap styling.
+- [x] Build the API client to send JWT access tokens, refresh expired access tokens, report API validation errors, and blacklist the refresh token on logout.
+- [x] Add authentication state and protected routes; redirect signed-out users to login and signed-in users to the dashboard.
 - [ ] Build a responsive navigation/layout component with links to each finance page, the signed-in email, and logout.
 - [ ] Add reusable form fields, loading indicators, error alerts, empty states, delete confirmations, and KES/date formatting.
 
 ### Pages and forms
 
-- [ ] **Login page:** email/password form, validation feedback, and JWT sign-in.
-- [ ] **Registration page:** email, optional name, password, and password confirmation; display server-side password errors.
+- [x] **Login page:** email/password form, validation feedback, and JWT sign-in.
+- [x] **Registration page:** email, optional name, password, and password confirmation; display server-side password errors.
 - [ ] **Dashboard page:** account balances, current-month income/expenses, recent transactions, and budget progress. Use the existing APIs; add a summary API later if client-side aggregation becomes unwieldy.
 - [ ] **Accounts page:** list, create, edit, and delete accounts; show current balance and confirm deletions.
 - [ ] **Categories page:** list, create, edit, and delete categories; choose income or expense type.
