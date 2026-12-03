@@ -1,11 +1,19 @@
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
 
-from core.models import Account, Budget, Category, Transaction, Transfer
+from core.models import (
+    Account,
+    Budget,
+    Category,
+    ExternalDebt,
+    Transaction,
+    Transfer,
+)
 from core.serializers import (
     AccountSerializer,
     CategorySerializer,
     BudgetSerializer,
+    ExternalDebtSerializer,
     TransactionSerializer,
     TransferSerializer,
 )
@@ -53,6 +61,7 @@ class TransactionViewSet(ModelViewSet):
             "category",
             "funding_transfer",
             "funding_transfer__source_account",
+            "external_debt",
         )
 
     def perform_create(self, serializer):
@@ -107,3 +116,13 @@ class BudgetViewSet(ModelViewSet):
         return Budget.objects.filter(
             category__user=self.request.user,
         ).select_related("category")
+
+
+class ExternalDebtViewSet(ReadOnlyModelViewSet):
+    serializer_class = ExternalDebtSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return ExternalDebt.objects.filter(
+            transaction__account__user=self.request.user,
+        ).select_related("transaction", "transaction__account")

@@ -3,7 +3,14 @@ from decimal import Decimal
 from django.db.models import Sum
 from rest_framework import serializers
 
-from core.models import Account, Budget, Category, Transaction, Transfer
+from core.models import (
+    Account,
+    Budget,
+    Category,
+    ExternalDebt,
+    Transaction,
+    Transfer,
+)
 
 
 class AccountSerializer(serializers.ModelSerializer):
@@ -33,7 +40,15 @@ class TransactionSerializer(serializers.ModelSerializer):
         allow_null=True,
         write_only=True,
     )
+    external_lender = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        max_length=120,
+        write_only=True,
+    )
     funding_transfer = serializers.SerializerMethodField()
+    external_debt = serializers.SerializerMethodField()
 
     class Meta:
         model = Transaction
@@ -45,13 +60,16 @@ class TransactionSerializer(serializers.ModelSerializer):
             "account",
             "category",
             "funding_account",
+            "external_lender",
             "funding_transfer",
+            "external_debt",
             "created_at",
             "updated_at",
         ]
         read_only_fields = [
             "id",
             "funding_transfer",
+            "external_debt",
             "created_at",
             "updated_at",
         ]
@@ -81,6 +99,41 @@ class TransactionSerializer(serializers.ModelSerializer):
             "source_account": transfer.source_account_id,
             "destination_account": transfer.destination_account_id,
         }
+
+    def get_external_debt(self, instance):
+        try:
+            debt = instance.external_debt
+        except ExternalDebt.DoesNotExist:
+            return None
+        return ExternalDebtSerializer(debt).data
+
+
+class ExternalDebtSerializer(serializers.ModelSerializer):
+    transaction = serializers.IntegerField(
+        source="transaction_id",
+        read_only=True,
+    )
+    account = serializers.IntegerField(
+        source="transaction.account_id",
+        read_only=True,
+    )
+    date = serializers.DateField(
+        source="transaction.date",
+        read_only=True,
+    )
+
+    class Meta:
+        model = ExternalDebt
+        fields = [
+            "id",
+            "lender",
+            "amount",
+            "transaction",
+            "account",
+            "date",
+            "created_at",
+        ]
+        read_only_fields = fields
 
 
 class TransferSerializer(serializers.ModelSerializer):

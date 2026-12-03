@@ -103,6 +103,41 @@ class Transaction(TimestampedModel):
         return f"{self.category}: {self.amount}"
 
 
+class ExternalDebt(TimestampedModel):
+    transaction = models.OneToOneField(
+        Transaction,
+        on_delete=models.CASCADE,
+        related_name="external_debt",
+    )
+    lender = models.CharField(max_length=120)
+    amount = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(amount__gt=0),
+                name="core_external_debt_amount_positive",
+            ),
+        ]
+
+    def clean(self):
+        super().clean()
+        if (
+            self.transaction_id
+            and self.transaction.category.type != Category.Type.EXPENSE
+        ):
+            raise ValidationError(
+                {"transaction": "External debt can only fund an expense."}
+            )
+
+    def __str__(self):
+        return f"{self.lender}: {self.amount}"
+
+
 class Transfer(TimestampedModel):
     amount = models.DecimalField(
         max_digits=12,

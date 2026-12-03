@@ -27,6 +27,7 @@ from core.views import (
     AccountViewSet,
     BudgetViewSet,
     CategoryViewSet,
+    ExternalDebtViewSet,
     TransactionViewSet,
     TransferViewSet,
 )
@@ -38,6 +39,7 @@ router.register("categories", CategoryViewSet, basename="category")
 router.register("transactions", TransactionViewSet, basename="transaction")
 router.register("transfers", TransferViewSet, basename="transfer")
 router.register("budgets", BudgetViewSet, basename="budget")
+router.register("debts", ExternalDebtViewSet, basename="external-debt")
 
 urlpatterns = [
     path('admin/', admin.site.urls),

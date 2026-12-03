@@ -1,7 +1,7 @@
 from django.db import transaction as db_transaction
 from rest_framework.exceptions import ValidationError
 
-from core.models import Account, Category, Transaction, Transfer
+from core.models import Account, Category, ExternalDebt, Transaction, Transfer
 
 
 def _transaction_effect(category, amount):
@@ -27,22 +27,6 @@ def _save_accounts(accounts_by_id):
         account.save(update_fields=["balance", "updated_at"])
 
 
-def _validate_expense_funds(account, category, amount, note):
-    if (
-        category.type == Category.Type.EXPENSE
-        and account.balance < amount
-        and not note.strip()
-    ):
-        raise ValidationError(
-            {
-                "note": (
-                    "Add a note identifying the lender or source when an "
-                    "expense leaves the account balance negative."
-                )
-            }
-        )
-
-
 def _lock_funding_transfer(transaction):
     try:
         return (
@@ -51,6 +35,15 @@ def _lock_funding_transfer(transaction):
             .get(funding_transaction=transaction)
         )
     except Transfer.DoesNotExist:
+        return None
+
+
+def _lock_external_debt(transaction):
+    try:
+        return ExternalDebt.objects.select_for_update().get(
+            transaction=transaction,
+        )
+    except ExternalDebt.DoesNotExist:
         return None
 
 
@@ -76,12 +69,38 @@ def _create_funding_transfer(transaction, source, destination, amount):
     destination.balance += amount
 
 
+def _reverse_external_debt(debt, account):
+    account.balance -= debt.amount
+    debt.delete()
+
+
+def _create_external_debt(transaction, lender, amount):
+    debt = ExternalDebt(
+        transaction=transaction,
+        lender=lender,
+        amount=amount,
+    )
+    debt.full_clean()
+    debt.save()
+    return debt
+
+
 @db_transaction.atomic
 def create_transaction(user, validated_data):
     data = validated_data.copy()
     selected_account = data.pop("account")
     selected_category = data.pop("category")
     selected_funding_account = data.pop("funding_account", None)
+    external_lender = data.pop("external_lender", None)
+    external_lender = external_lender.strip() if external_lender else None
+    if selected_funding_account is not None and external_lender:
+        raise ValidationError(
+            {
+                "funding_source": (
+                    "Choose another account or an external lender, not both."
+                )
+            }
+        )
     account_ids = [selected_account.pk]
     if selected_funding_account is not None:
         account_ids.append(selected_funding_account.pk)
@@ -92,46 +111,80 @@ def create_transaction(user, validated_data):
         user_id=user.pk,
     )
     amount = data["amount"]
-    note = data.get("note", "")
     needs_funding = (
         category.type == Category.Type.EXPENSE
         and account.balance < amount
     )
 
-    if selected_funding_account is not None:
-        if category.type != Category.Type.EXPENSE:
-            raise ValidationError(
-                {"funding_account": "Only expenses can use funding accounts."}
-            )
-        if not needs_funding:
+    if category.type != Category.Type.EXPENSE:
+        if selected_funding_account is not None:
             raise ValidationError(
                 {
                     "funding_account": (
-                        "A funding account is only needed when the expense "
-                        "exceeds the account balance."
+                        "A funding account is only for covering an expense "
+                        "shortfall."
                     )
                 }
             )
-        if selected_funding_account.pk == account.pk:
+        if external_lender:
             raise ValidationError(
-                {"funding_account": "Choose a different funding account."}
+                {
+                    "external_lender": (
+                        "An external lender is only for covering an expense "
+                        "shortfall."
+                    )
+                }
             )
-        funding_source = accounts[selected_funding_account.pk]
+
+    funding_source = None
+    external_debt_lender = None
+    shortfall = None
+    if needs_funding:
+        if selected_funding_account is None and external_lender is None:
+            raise ValidationError(
+                {
+                    "funding_source": (
+                        "Choose another account or enter an external lender "
+                        "to cover the shortfall."
+                    )
+                }
+            )
         shortfall = amount - account.balance
-        if funding_source.balance < shortfall:
-            raise ValidationError(
-                {
-                    "funding_account": (
-                        "The funding account does not have enough funds to "
-                        "cover the shortfall."
-                    )
-                }
-            )
-    else:
-        funding_source = None
-        shortfall = None
-        if needs_funding:
-            _validate_expense_funds(account, category, amount, note)
+        if selected_funding_account is not None:
+            if selected_funding_account.pk == account.pk:
+                raise ValidationError(
+                    {"funding_account": "Choose a different funding account."}
+                )
+            funding_source = accounts[selected_funding_account.pk]
+            if funding_source.balance < shortfall:
+                raise ValidationError(
+                    {
+                        "funding_account": (
+                            "The funding account does not have enough funds "
+                            "to cover the shortfall."
+                        )
+                    }
+                )
+        else:
+            external_debt_lender = external_lender
+    elif selected_funding_account is not None:
+        raise ValidationError(
+            {
+                "funding_account": (
+                    "A funding account is only needed when the expense "
+                    "exceeds the account balance."
+                )
+            }
+        )
+    elif external_lender:
+        raise ValidationError(
+            {
+                "external_lender": (
+                    "An external lender is only needed when the expense "
+                    "exceeds the account balance."
+                )
+            }
+        )
 
     transaction = Transaction(
         account=account,
@@ -148,6 +201,13 @@ def create_transaction(user, validated_data):
             account,
             shortfall,
         )
+    elif external_debt_lender is not None:
+        _create_external_debt(
+            transaction,
+            external_debt_lender,
+            shortfall,
+        )
+        account.balance += shortfall
     account.balance += _transaction_effect(category, amount)
     _save_accounts(accounts)
     return transaction
@@ -161,18 +221,45 @@ def update_transaction(user, instance, validated_data):
         .get(pk=instance.pk, account__user_id=user.pk)
     )
     old_funding_transfer = _lock_funding_transfer(transaction)
+    old_external_debt = _lock_external_debt(transaction)
+    if old_funding_transfer is not None and old_external_debt is not None:
+        raise ValidationError(
+            "A transaction cannot have both an internal transfer and external debt."
+        )
+
     data = validated_data.copy()
     selected_account = data.pop("account", transaction.account)
     selected_category = data.pop("category", transaction.category)
     funding_account_provided = "funding_account" in data
+    external_lender_provided = "external_lender" in data
+    funding_source_provided = (
+        funding_account_provided or external_lender_provided
+    )
     selected_funding_account = data.pop("funding_account", None)
+    external_lender = data.pop("external_lender", None)
+    external_lender = external_lender.strip() if external_lender else None
     if (
-        not funding_account_provided
+        not funding_source_provided
         and old_funding_transfer is not None
         and selected_category.type == Category.Type.EXPENSE
         and old_funding_transfer.source_account_id != selected_account.pk
     ):
         selected_funding_account = old_funding_transfer.source_account
+    if (
+        not funding_source_provided
+        and old_external_debt is not None
+        and selected_category.type == Category.Type.EXPENSE
+    ):
+        external_lender = old_external_debt.lender
+
+    if selected_funding_account is not None and external_lender:
+        raise ValidationError(
+            {
+                "funding_source": (
+                    "Choose another account or an external lender, not both."
+                )
+            }
+        )
 
     account_ids = [
         transaction.account_id,
@@ -200,47 +287,58 @@ def update_transaction(user, instance, validated_data):
 
     if old_funding_transfer is not None:
         _reverse_funding_transfer(old_funding_transfer, accounts)
+    if old_external_debt is not None:
+        _reverse_external_debt(old_external_debt, old_account)
 
     old_effect = _transaction_effect(transaction.category, transaction.amount)
     old_account.balance -= old_effect
 
     new_amount = data.get("amount", transaction.amount)
-    new_note = data.get("note", transaction.note)
     needs_funding = (
         category.type == Category.Type.EXPENSE
         and new_account.balance < new_amount
     )
 
-    if selected_funding_account is not None:
-        if category.type != Category.Type.EXPENSE:
-            raise ValidationError(
-                {"funding_account": "Only expenses can use funding accounts."}
-            )
-        if selected_funding_account.pk == new_account.pk:
-            raise ValidationError(
-                {"funding_account": "Choose a different funding account."}
-            )
-        if not needs_funding and funding_account_provided:
+    if category.type != Category.Type.EXPENSE:
+        if selected_funding_account is not None:
             raise ValidationError(
                 {
                     "funding_account": (
-                        "A funding account is only needed when the expense "
-                        "exceeds the account balance."
+                        "A funding account is only for covering an expense "
+                        "shortfall."
                     )
                 }
             )
-        funding_source = (
-            accounts[selected_funding_account.pk] if needs_funding else None
-        )
-    else:
-        funding_source = None
+        if external_lender:
+            raise ValidationError(
+                {
+                    "external_lender": (
+                        "An external lender is only for covering an expense "
+                        "shortfall."
+                    )
+                }
+            )
 
+    funding_source = None
+    external_debt_lender = None
+    shortfall = None
     if needs_funding:
-        if funding_source is None:
-            _validate_expense_funds(new_account, category, new_amount, new_note)
-            shortfall = None
-        else:
-            shortfall = new_amount - new_account.balance
+        if selected_funding_account is None and external_lender is None:
+            raise ValidationError(
+                {
+                    "funding_source": (
+                        "Choose another account or enter an external lender "
+                        "to cover the shortfall."
+                    )
+                }
+            )
+        shortfall = new_amount - new_account.balance
+        if selected_funding_account is not None:
+            if selected_funding_account.pk == new_account.pk:
+                raise ValidationError(
+                    {"funding_account": "Choose a different funding account."}
+                )
+            funding_source = accounts[selected_funding_account.pk]
             if funding_source.balance < shortfall:
                 raise ValidationError(
                     {
@@ -250,8 +348,26 @@ def update_transaction(user, instance, validated_data):
                         )
                     }
                 )
-    else:
-        shortfall = None
+        else:
+            external_debt_lender = external_lender
+    elif funding_account_provided and selected_funding_account is not None:
+        raise ValidationError(
+            {
+                "funding_account": (
+                    "A funding account is only needed when the expense "
+                    "exceeds the account balance."
+                )
+            }
+        )
+    elif external_lender_provided and external_lender:
+        raise ValidationError(
+            {
+                "external_lender": (
+                    "An external lender is only needed when the expense "
+                    "exceeds the account balance."
+                )
+            }
+        )
 
     transaction.account = new_account
     transaction.category = category
@@ -267,6 +383,13 @@ def update_transaction(user, instance, validated_data):
             new_account,
             shortfall,
         )
+    elif external_debt_lender is not None:
+        _create_external_debt(
+            transaction,
+            external_debt_lender,
+            shortfall,
+        )
+        new_account.balance += shortfall
     new_account.balance += _transaction_effect(category, new_amount)
     _save_accounts(accounts)
     transaction.refresh_from_db()
@@ -281,6 +404,11 @@ def delete_transaction(user, instance):
         .get(pk=instance.pk, account__user_id=user.pk)
     )
     funding_transfer = _lock_funding_transfer(transaction)
+    external_debt = _lock_external_debt(transaction)
+    if funding_transfer is not None and external_debt is not None:
+        raise ValidationError(
+            "A transaction cannot have both an internal transfer and external debt."
+        )
     account_ids = [transaction.account_id]
     if funding_transfer is not None:
         account_ids.extend(
@@ -293,6 +421,8 @@ def delete_transaction(user, instance):
     account = accounts[transaction.account_id]
     if funding_transfer is not None:
         _reverse_funding_transfer(funding_transfer, accounts)
+    if external_debt is not None:
+        _reverse_external_debt(external_debt, account)
     account.balance -= _transaction_effect(
         transaction.category,
         transaction.amount,
