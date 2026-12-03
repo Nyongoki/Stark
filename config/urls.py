@@ -17,6 +17,11 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+from rest_framework_simplejwt.views import (
+    TokenBlacklistView,
+    TokenObtainPairView,
+    TokenRefreshView,
+)
 
 from core.views import (
     AccountViewSet,
@@ -25,6 +30,7 @@ from core.views import (
     TransactionViewSet,
     TransferViewSet,
 )
+from users.views import CurrentUserView, RegisterView
 
 router = DefaultRouter()
 router.register("accounts", AccountViewSet, basename="account")
@@ -35,6 +41,15 @@ router.register("budgets", BudgetViewSet, basename="budget")
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/auth/register/', RegisterView.as_view(), name='auth-register'),
+    path('api/auth/token/', TokenObtainPairView.as_view(), name='token-obtain-pair'),
+    path('api/auth/token/refresh/', TokenRefreshView.as_view(), name='token-refresh'),
+    path(
+        'api/auth/token/blacklist/',
+        TokenBlacklistView.as_view(),
+        name='token-blacklist',
+    ),
+    path('api/auth/me/', CurrentUserView.as_view(), name='current-user'),
     path('api/', include(router.urls)),
     path('api-auth/', include('rest_framework.urls')),
 ]
