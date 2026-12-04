@@ -7,8 +7,11 @@ export default function AuthPageShell({ title, description, children, footer }) 
         <Row className="justify-content-center">
           <Col xs={12} sm={10} md={8} lg={6} xl={5}>
             <div className="text-center mb-4">
-              <span className="brand-mark mb-3">S</span>
-              <div className="h4 mb-0 fw-bold">Stark</div>
+              <i
+                className="bi bi-bank brand-mark mb-3"
+                aria-hidden="true"
+              />
+              <div className="h4 mb-0 brand-name">Stark</div>
               <div className="text-secondary small">
                 Personal finance, made clear
               </div>

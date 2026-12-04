@@ -31,8 +31,8 @@ export default function AppLayout({ children }) {
       <Navbar bg="white" expand="lg" className="app-navbar border-bottom">
         <Container>
           <Navbar.Brand as={Link} to="/dashboard">
-            <span className="brand-mark me-2">S</span>
-            Stark
+            <i className="bi bi-bank brand-mark me-2" aria-hidden="true" />
+            <span className="brand-name">Stark</span>
           </Navbar.Brand>
           <Navbar.Toggle aria-controls="primary-navigation" />
           <Navbar.Collapse id="primary-navigation">
