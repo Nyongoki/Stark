@@ -8,7 +8,7 @@ import {
   Spinner,
   Table,
 } from 'react-bootstrap'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 
 import { apiRequest, getErrorMessage } from '../api/client.js'
 import ConfirmationModal from '../components/ConfirmationModal.jsx'
@@ -22,6 +22,8 @@ const ENDPOINTS = ['/transactions/', '/accounts/', '/categories/']
 export default function TransactionsPage() {
   const { collections, isLoading, error, refresh } =
     useApiCollections(ENDPOINTS)
+  const [searchParams] = useSearchParams()
+  const accountFilter = searchParams.get('account')
   const transactions = collections['/transactions/'] || []
   const accounts = collections['/accounts/'] || []
   const categories = collections['/categories/'] || []
@@ -35,6 +37,11 @@ export default function TransactionsPage() {
   const accountNames = new Map(
     accounts.map((account) => [Number(account.id), account.name]),
   )
+  const accountFilterId =
+    accountFilter === null ? null : Number(accountFilter)
+  const selectedAccount = accounts.find(
+    (account) => Number(account.id) === accountFilterId,
+  )
   const categoriesById = new Map(
     categories.map((category) => [Number(category.id), category]),
   )
@@ -46,6 +53,12 @@ export default function TransactionsPage() {
           Date.parse(right.created_at) - Date.parse(left.created_at),
       )
       .filter((transaction) => {
+        if (
+          accountFilterId !== null &&
+          Number(transaction.account) !== accountFilterId
+        ) {
+          return false
+        }
         if (!query) {
           return true
         }
@@ -98,7 +111,11 @@ export default function TransactionsPage() {
   return (
     <>
       <PageHeader
-        title="Transactions"
+        title={
+          selectedAccount
+            ? `${selectedAccount.name} transactions`
+            : 'Transactions'
+        }
         description="Record and review income and expenses across your accounts."
         action={
           <Button onClick={openCreateForm} disabled={isLoading || !canCreate}>
@@ -125,7 +142,7 @@ export default function TransactionsPage() {
               <Spinner size="sm" animation="border" className="me-2" />
               Loading transactions...
             </div>
-          ) : transactions.length === 0 ? (
+          ) : transactions.length === 0 && accountFilter === null ? (
             <div className="p-4 text-center">
               <h2 className="h5">No transactions yet</h2>
               <p className="text-secondary mb-3">
@@ -148,7 +165,11 @@ export default function TransactionsPage() {
               </div>
               {filteredTransactions.length === 0 ? (
                 <div className="p-4 text-center text-secondary">
-                  No transactions match that search.
+                  {accountFilter !== null && !search.trim()
+                    ? `No transactions recorded for ${
+                        selectedAccount?.name || 'this account'
+                      } yet.`
+                    : 'No transactions match that search.'}
                 </div>
               ) : (
                 <Table responsive hover className="align-middle mb-0">

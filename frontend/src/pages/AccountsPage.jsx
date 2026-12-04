@@ -131,10 +131,10 @@ export default function AccountsPage() {
                         <div className="d-inline-flex gap-2">
                           <Button
                             as={Link}
-                            to="/transactions"
+                            to={`/transactions?account=${account.id}`}
                             variant="outline-primary"
                             size="sm"
-                            aria-label="View all transactions"
+                            aria-label={`View transactions for ${account.name}`}
                           >
                             View
                           </Button>

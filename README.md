@@ -1,55 +1,82 @@
 # Stark
 
-Set the `DJANGO_SECRET_KEY` environment variable before running the Django app.
+Stark is a personal finance app for managing accounts and money activity in one
+place.
 
-## Authentication API
+## Setup and run
 
-- `POST /api/auth/register/` creates an account using `email`, `password`, and `password_confirm`; `first_name` and `last_name` are optional.
-- `POST /api/auth/token/` accepts an email and password and returns access and refresh tokens.
-- `POST /api/auth/token/refresh/` exchanges a refresh token for a new access token.
-- `POST /api/auth/token/blacklist/` invalidates a refresh token when logging out.
-- `GET /api/auth/me/` returns the signed-in user's profile. Send the access token as `Authorization: Bearer <access-token>`.
+### Prerequisites
 
-## Expense funding
+- Python 3.12 or newer
+- Node.js and npm
 
-Expenses that exceed the selected account's balance require a funding choice:
-provide `funding_account` to transfer the shortfall from another account, or
-provide `external_lender` to record the shortfall as an external debt. External
-debt records are available through `GET /api/debts/` and are linked to their
-expense transactions.
+### Backend
 
-## To do
+From the project root, create and activate a virtual environment, then install
+the Python dependencies:
 
-- [ ] Add safeguards so account/category changes cannot leave financial records or balances inconsistent, including changes made through Django admin.
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
 
-## Frontend checklist
+On macOS or Linux, activate the environment with:
 
-### Foundation and shared components
+```sh
+source .venv/bin/activate
+```
 
-- [x] Install and configure `django-cors-headers` to allow requests from the React development origin.
-- [x] Replace the empty `App.jsx` with a working app shell, add client-side routing, update the page title, and establish responsive Bootstrap styling.
-- [x] Build the API client to send JWT access tokens, refresh expired access tokens, report API validation errors, and blacklist the refresh token on logout.
-- [x] Add authentication state and protected routes; redirect signed-out users to login and signed-in users to the dashboard.
-- [x] Build a responsive navigation/layout component with links to each finance page, the signed-in email, and logout.
-- [x] Add reusable form fields, loading indicators, error alerts, empty states, delete confirmations, and KES/date formatting.
+Set a development secret key in your current terminal session:
 
-### Pages and forms
+```powershell
+$env:DJANGO_SECRET_KEY = (python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())")
+```
 
-- [x] **Login page:** email/password form, validation feedback, and JWT sign-in.
-- [x] **Registration page:** email, optional name, password, and password confirmation; display server-side password errors.
-- [x] **Dashboard page:** account balances, current-month income/expenses, recent transactions, and budget progress. Uses the existing APIs; add a summary API later if client-side aggregation becomes unwieldy.
-- [x] **Accounts page:** list, create, edit, and delete unused accounts; show current balance and confirm deletions. Account balances with transactions or transfers cannot be deleted.
-- [x] **Categories page:** list, create, edit, and delete unused categories; choose income or expense type. Used category types are locked to protect existing records.
-- [x] **Transactions page:** searchable/listed transactions and create, edit, and delete forms for amount, date, note, account, and category. Any account can be used with either category type.
-- [x] **Transaction funding flow:** when an expense exceeds its selected account balance, prompt for either another account to transfer the shortfall from or an external lender; show the recorded debt or transfer. This choice is hidden for ordinary transactions.
-- [x] **Transfers page:** list, create, edit, and delete transfers with source account, destination account, amount, date, and note.
-- [x] **Budgets page:** list, create, edit, and delete monthly budgets for expense categories; show spent, remaining, and percent used.
-- [x] **External debts page:** read-only list of lender, shortfall amount, linked expense, account, and date. Repayment tracking is not part of the current scope.
-- [x] **Not-found page:** handle unknown routes.
+On macOS or Linux, set the key with:
 
-### Integration and verification
+```sh
+export DJANGO_SECRET_KEY="$(python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())')"
+```
 
-- [x] Connect each page/form to its API endpoint and refresh displayed data after successful changes.
-- [x] Handle loading, empty, validation-error, authentication-expiry, and network-error states.
-- [ ] Verify registration, login/logout, protected routes, CRUD flows, both expense funding choices, budget totals, and debt visibility at desktop and mobile sizes.
-- [ ] Run the frontend lint/build and end-to-end checks.
+From the project root, create the SQLite database tables and start the API
+server:
+
+```sh
+python manage.py migrate
+python manage.py runserver
+```
+
+The backend runs at `http://localhost:8000`. Keep it running while using the
+frontend. The development secret key is local to the current terminal session;
+set it again in a new session. Never use a development key in production.
+
+### Frontend
+
+Open a second terminal from the project root and run:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite (by default, `http://localhost:5173`). The frontend
+uses `http://localhost:8000/api` by default. To use a different backend URL,
+set `VITE_API_BASE_URL` before starting Vite.
+
+## The problem Stark solves
+
+People often manage money across several bank, wallet, and cash accounts, while
+transactions, transfers, budgets, and borrowing records are tracked separately
+in different places. This makes it difficult to see an accurate overall
+balance, understand spending, and keep track of financial commitments.
+
+Stark brings this information into one personal workspace. Users can manage
+multiple accounts, record and review transactions and transfers, organize
+activity with categories, set monthly budgets, and track expense shortfalls
+covered by an external lender. A consolidated dashboard helps users understand
+their finances without switching between separate records.
+
+Stark currently relies on users to enter their financial activity; it does not
+connect directly to banks or import transactions automatically.
