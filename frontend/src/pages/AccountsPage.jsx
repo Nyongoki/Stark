@@ -6,6 +6,7 @@ import {
   Spinner,
   Table,
 } from 'react-bootstrap'
+import { Link } from 'react-router-dom'
 
 import { apiRequest, getErrorMessage } from '../api/client.js'
 import AccountFormModal from '../components/AccountFormModal.jsx'
@@ -128,6 +129,15 @@ export default function AccountsPage() {
                       <td>{formatKES(account.balance)}</td>
                       <td className="text-end pe-4">
                         <div className="d-inline-flex gap-2">
+                          <Button
+                            as={Link}
+                            to="/transactions"
+                            variant="outline-primary"
+                            size="sm"
+                            aria-label="View all transactions"
+                          >
+                            View
+                          </Button>
                           <Button
                             variant="outline-primary"
                             size="sm"

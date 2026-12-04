@@ -41,7 +41,10 @@ export default function TransactionsPage() {
   const filteredTransactions = (() => {
     const query = search.trim().toLowerCase()
     return [...transactions]
-      .sort((left, right) => right.date.localeCompare(left.date))
+      .sort(
+        (left, right) =>
+          Date.parse(right.created_at) - Date.parse(left.created_at),
+      )
       .filter((transaction) => {
         if (!query) {
           return true
