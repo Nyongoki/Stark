@@ -51,6 +51,11 @@ The backend runs at `http://localhost:8000`. Keep it running while using the
 frontend. The development secret key is local to the current terminal session;
 set it again in a new session. Never use a development key in production.
 
+Backend request logs are written to `logs/backend.log` and rotated after 5 MB,
+with three backups retained. Each entry records the request method, path, status
+code, and duration; request bodies, query strings, and authorization headers
+are not logged. Other Django and application logs also appear in the terminal.
+
 ### Frontend
 
 Open a second terminal from the project root and run:
